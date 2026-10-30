@@ -15,6 +15,8 @@ import requests
 import subprocess
 import time
 import configparser
+import base64
+import uuid
 import logging
 
 from functools import wraps
@@ -94,6 +96,25 @@ def get_user_token(onezone_ip, user, password):
     tokens_endpoint = f'https://{onezone_ip}/api/v3/onezone/user/client_tokens'
     res = requests.post(tokens_endpoint, {},
                         auth=requests.auth.HTTPBasicAuth('admin', 'password'),
+                        verify=False)
+    return res.json()["token"]
+
+
+def get_user_token_with_path_caveat(onezone_ip, user, password, paths):
+    tokens_endpoint = f'https://{onezone_ip}/api/v3/onezone/user/tokens/named'
+    b64_paths = [base64.b64encode(path.encode("utf-8")).decode("ascii")
+                 for path in paths]
+    name = uuid.uuid4().hex.upper()[0:12]
+    res = requests.post(tokens_endpoint, json={"name": name,
+                                               "type": {"accessToken": {}},
+                                               "caveats":
+                                                   [{
+                                                    "type": "data.path",
+                                                    "whitelist": [b64_path for b64_path in b64_paths]
+                                                   }]
+
+    },
+                        auth=requests.auth.HTTPBasicAuth(user, password),
                         verify=False)
     return res.json()["token"]
 
