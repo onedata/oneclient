@@ -1,7 +1,7 @@
 /**
  * @file readdirCache.cc
  * @author Bartek Kryza
- * @copyright (C) 2018 ACK CYFRONET AGH
+ * @copyright (C) 2018 Onedata (onedata.org)
  * @copyright This software is released under the MIT license cited in
  * 'LICENSE.txt'
  */
@@ -12,7 +12,6 @@
 #include "fslogic/virtualfs/virtualFsRegistry.h"
 #include "helpers/logging.h"
 #include "messages/fuse/fileChildrenAttrs.h"
-#include "messages/fuse/getFileChildren.h"
 #include "messages/fuse/getFileChildrenAttrs.h"
 #include "options/options.h"
 

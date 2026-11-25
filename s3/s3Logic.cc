@@ -12,7 +12,6 @@
 #include "messages/closeSession.h"
 #include "messages/fuse/createFile.h"
 #include "messages/fuse/createPath.h"
-#include "messages/fuse/fileChildren.h"
 #include "messages/fuse/fileCreated.h"
 #include "messages/fuse/fileList.h"
 #include "messages/fuse/fileLocation.h"

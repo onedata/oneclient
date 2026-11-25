@@ -11,7 +11,6 @@
 #include "futureUtils.h"
 #include "messages/fuse/createPath.h"
 #include "messages/fuse/deleteFile.h"
-#include "messages/fuse/fileChildren.h"
 #include "messages/fuse/fileCreated.h"
 #include "messages/fuse/fileList.h"
 #include "messages/fuse/fileRenamed.h"

@@ -1,7 +1,7 @@
 /**
  * @file fsLogic.cc
  * @author Konrad Zemek
- * @copyright (C) 2016 ACK CYFRONET AGH
+ * @copyright (C) 2016 Onedata (onedata.org)
  * @copyright This software is released under the MIT license cited in
  * 'LICENSE.txt'
  */
@@ -21,7 +21,6 @@
 #include "messages/fuse/deleteFile.h"
 #include "messages/fuse/fileAttr.h"
 #include "messages/fuse/fileBlock.h"
-#include "messages/fuse/fileChildren.h"
 #include "messages/fuse/fileChildrenAttrs.h"
 #include "messages/fuse/fileCreated.h"
 #include "messages/fuse/fileLocation.h"
@@ -32,7 +31,6 @@
 #include "messages/fuse/fsStats.h"
 #include "messages/fuse/fsync.h"
 #include "messages/fuse/getFSStats.h"
-#include "messages/fuse/getFileChildren.h"
 #include "messages/fuse/getFileChildrenAttrs.h"
 #include "messages/fuse/getHelperParams.h"
 #include "messages/fuse/getXAttr.h"
