@@ -1,7 +1,7 @@
 /**
  * @file authManager.h
  * @author Konrad Zemek
- * @copyright (C) 2014-2015 ACK CYFRONET AGH
+ * @copyright (C) 2014-2015 Onedata (onedata.org)
  * @copyright This software is released under the MIT license cited in
  * 'LICENSE.txt'
  */
@@ -82,9 +82,7 @@ public:
         folly::Future<folly::Unit>>
     createCommunicator(const unsigned int poolSize,
         const unsigned int workerCount, std::string sessionId,
-        std::string version,
-        const std::vector<std::string> &compatibleOneproviderVersions,
-        messages::handshake::ClientType clientType,
+        std::string version, messages::handshake::ClientType clientType,
         std::function<std::error_code(messages::HandshakeResponse)>
             onHandshakeResponse) = 0;
 
@@ -165,9 +163,7 @@ public:
         folly::Future<folly::Unit>>
     createCommunicator(const unsigned int poolSize,
         const unsigned int workerCount, std::string sessionId,
-        std::string version,
-        const std::vector<std::string> &compatibleOneproviderVersions,
-        messages::handshake::ClientType clientType,
+        std::string version, messages::handshake::ClientType clientType,
         std::function<std::error_code(messages::HandshakeResponse)>
             onHandshakeResponse) override
     {
@@ -206,7 +202,7 @@ public:
             [=] {
                 one::messages::ClientHandshakeRequest handshake{sessionId,
                     m_macaroonHandler->restrictedMacaroon(), version,
-                    compatibleOneproviderVersions, sessionMode, clientType,
+                    sessionMode, clientType,
                     context->options()->toKeyValueList(),
                     one::client::util::getSystemProperties()};
 

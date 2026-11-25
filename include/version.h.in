@@ -1,7 +1,7 @@
 /**
  * @file version.h.in
  * @author Rafal Slota
- * @copyright (C) 2013 ACK CYFRONET AGH
+ * @copyright (C) 2013 Onedata (onedata.org)
  * @copyright This software is released under the MIT license cited in
  * 'LICENSE.txt'
  */
@@ -17,9 +17,6 @@ static constexpr auto ONECLIENT_VERSION = "@GIT_VERSION@",
                       ONECLIENT_CONFIG_DIR = "@CMAKE_INSTALL_FULL_SYSCONFDIR@",
                       ONECLIENT_GIT_COMMIT = "@GIT_COMMIT@",
                       HELPERS_GIT_COMMIT = "@GIT_HELPERS_COMMIT@";
-
-static const std::vector<std::string>
-    ONECLIENT_COMPATIBLE_ONEPROVIDER_VERSIONS = {"18.07.0-alpha", "19.02.0-beta1"};
 } // namespace
 
 #endif // ONECLIENT_VERSION_H
