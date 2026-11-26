@@ -20,7 +20,7 @@
         "WITH_ONEDATAFS": "OFF",
         "WITH_ONEBENCH": "OFF",
         "WITH_BENCHMARKS": "OFF",
-        "ONEDATA_DEPS_PREFIX": "/opt/onedata-2202-deps/usr"
+        "ONEDATA_DEPS_PREFIX": "/opt/onedata-26-deps/usr"
       }
     }
   ]
