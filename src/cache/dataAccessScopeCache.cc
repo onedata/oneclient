@@ -66,6 +66,8 @@ DataAccessScopeCache::DataAccessScopeCache(
     , m_accessToken{std::move(accessToken)}
     , m_showSpaceIdsNotNames{m_options->showSpaceIds()}
 {
+    LOG_FCALL();
+
     for (const auto &name : m_options->getSpaceNames()) {
         m_whitelistedSpaceNames.emplace(name);
     }
@@ -77,7 +79,7 @@ DataAccessScopeCache::DataAccessScopeCache(
 folly::Future<DataAccessScopePtr> DataAccessScopeCache::getDataAccessScope(
     bool forceUpdate)
 {
-    LOG_FCALL();
+    LOG_FCALL() << LOG_FARG(forceUpdate);
 
     using namespace std::chrono_literals;
 
@@ -242,6 +244,8 @@ DataAccessScopeCache::getProviderForSpace(const folly::fbstring &spaceId)
 std::optional<one::rest::onezone::model::Provider>
 DataAccessScopeCache::getProvider(const folly::fbstring &providerId)
 {
+    LOG_FCALL() << LOG_FARG(providerId);
+
     using namespace std::chrono_literals;
 
     bool forceAccessScopeUpdate =
@@ -260,9 +264,10 @@ DataAccessScopeCache::getProvider(const folly::fbstring &providerId)
 
 std::vector<rest::onezone::model::UserSpaceDetails>
 DataAccessScopeCache::listSpacesForProvider(
-    const std::string &providerId, bool forceUpdate)
+    const std::string &providerId, bool forceUpdate, bool includeUnsupported)
 {
-    LOG_FCALL() << LOG_FARG(providerId);
+    LOG_FCALL() << LOG_FARG(providerId) << LOG_FARG(forceUpdate)
+                << LOG_FARG(includeUnsupported);
 
     using namespace std::chrono_literals;
 
@@ -275,7 +280,8 @@ DataAccessScopeCache::listSpacesForProvider(
 
     for (const auto &[spaceId, spaceDetails] : accessScope->spaces) {
         if (isSpaceWhitelisted(spaceDetails) &&
-            spaceDetails.providers.count(providerId) > 0) {
+            (spaceDetails.providers.count(providerId) > 0 ||
+                includeUnsupported)) {
             result.emplace_back(spaceDetails);
         }
     }
@@ -407,6 +413,8 @@ void DataAccessScopeCache::disambiguateSpaceNames(DataAccessScope &accessScope)
 void DataAccessScopeCache::setProviderForSpace(
     const folly::fbstring &spaceId, const folly::fbstring &providerId)
 {
+    LOG_FCALL() << LOG_FARG(spaceId) << LOG_FARG(providerId);
+
     auto selectedProviders = m_selectedProviderForSpace.wlock();
     // Add new mapping or override existing one
     selectedProviders->emplace(spaceId, providerId);
