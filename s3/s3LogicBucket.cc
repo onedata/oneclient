@@ -44,8 +44,10 @@ Aws::String encodeURLPath(const std::string &path)
 folly::Future<Aws::S3::Model::ListBucketsResult> S3Logic::listBuckets(
     bool forceUpdate)
 {
+    const auto kIncludeUnsupportedLocally{true};
+
     auto spaces = m_dataAccessScopeCache.listSpacesForProvider(
-        m_oneproviderId, forceUpdate);
+        m_oneproviderId, forceUpdate, kIncludeUnsupportedLocally);
 
     return toListBucketsResult(std::move(spaces));
 }
@@ -53,6 +55,8 @@ folly::Future<Aws::S3::Model::ListBucketsResult> S3Logic::listBuckets(
 folly::Future<folly::fbvector<one::messages::fuse::FileAttr>>
 S3Logic::listSpaces()
 {
+    LOG_FCALL();
+
     folly::Optional<folly::fbstring> indexToken;
     constexpr auto kMaxFetchSize{10000};
 
@@ -66,6 +70,8 @@ S3Logic::listSpaces()
 folly::Future<Aws::S3::Model::HeadObjectResult> S3Logic::headBucket(
     const folly::fbstring &bucket, const std::string &requestId)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(requestId);
+
     return getBucketAttr(bucket, requestId).thenValue([](auto &&attr) {
         Aws::S3::Model::HeadObjectResult result;
         result.SetETag(one::client::util::md5::md5(attr.uuid().toStdString()));
@@ -82,6 +88,8 @@ folly::Future<Aws::S3::Model::ListObjectsResult> S3Logic::readDir(
     const folly::fbstring & /*delimiter*/, const size_t maxKeys,
     const std::string &requestId)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(prefix) << LOG_FARG(requestId);
+
     return getBucketAttr(bucket, requestId)
         .thenTry([this, prefix](folly::Try<FileAttr> &&maybeAttr) {
             if (maybeAttr.hasException()) {
@@ -183,6 +191,8 @@ folly::Future<Aws::S3::Model::ListObjectsV2Result> S3Logic::readDirV2(
     const folly::fbstring & /*delimiter*/, const size_t maxKeys,
     const std::string &requestId)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(prefix) << LOG_FARG(requestId);
+
     return getBucketAttr(bucket, requestId)
         .thenTry([this, prefix](folly::Try<FileAttr> &&maybeAttr) {
             if (maybeAttr.hasException()) {
@@ -294,6 +304,8 @@ folly::Future<Aws::S3::Model::ListObjectsV2Result> S3Logic::readDirV2Recursive(
     const bool fetchOwner, const std::string &requestId,
     const bool includeDirectories)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(prefix) << LOG_FARG(requestId);
+
     return getBucketAttr(bucket, requestId)
         .thenTry([this, maxKeys, startAfter, includeDirectories, token, prefix](
                      auto &&maybeAttr) {
@@ -411,6 +423,8 @@ folly::Future<Aws::S3::Model::ListObjectsResult> S3Logic::readDirRecursive(
     const folly::Optional<folly::fbstring> &startAfter, const size_t maxKeys,
     const std::string &requestId)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(prefix) << LOG_FARG(requestId);
+
     const auto effectiveMaxKeys = maxKeys;
 
     return getBucketAttr(bucket, requestId)

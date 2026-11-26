@@ -25,6 +25,8 @@ S3LogicCache::S3LogicCache(std::string oneproviderId,
 folly::Future<std::shared_ptr<S3Logic>> S3LogicCache::get(
     const folly::fbstring &token)
 {
+    LOG_FCALL();
+
     assert(m_options);
 
     folly::fbstring effectiveToken = token;
@@ -91,6 +93,8 @@ folly::Future<std::shared_ptr<S3Logic>> S3LogicCache::get(
 
 bool S3LogicCache::updateClientStatus(Poco::JSON::Array &clients)
 {
+    LOG_FCALL();
+
     using one::client::util::md5::md5;
 
     bool isOk{m_cache.empty()};

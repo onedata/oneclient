@@ -46,6 +46,8 @@ using one::messages::fuse::SynchronizeBlock;
 folly::Future<folly::Unit> S3Logic::close(
     const folly::fbstring &uuid, const std::string &requestId)
 {
+    LOG_FCALL() << LOG_FARG(uuid) << LOG_FARG(requestId);
+
     std::lock_guard<std::mutex> lockGuard{m_handleMutex};
     if (m_requestHandles.find(requestId) == m_requestHandles.end()) {
         LOG_DBG(1) << "Trying to close invalid handle for request "
@@ -233,6 +235,9 @@ folly::Future<folly::IOBufQueue> S3Logic::read(
     const std::size_t requestOffset, const std::size_t requestSize,
     const folly::Optional<folly::fbstring> & /*checksum*/)
 {
+    LOG_FCALL() << LOG_FARG(requestId) << LOG_FARG(size)
+                << LOG_FARG(requestOffset) << LOG_FARG(requestSize);
+
     auto &context = getRequestContext(requestId);
     const auto &attr = context.attr;
     const auto &spaceId = context.spaceId;

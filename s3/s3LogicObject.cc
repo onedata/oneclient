@@ -321,6 +321,9 @@ std::function<std::size_t(char *, std::size_t)> S3Logic::getRangeStreamReader(
     std::function<void(size_t)> completionCallback,
     std::function<void(const error::S3Exception &)> errorCallback)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(requestId) << LOG_FARG(path)
+                << LOG_FARG(spaceId) << LOG_FARG(requestOffset);
+
     return [this, attr, spaceId = std::move(spaceId),
                bucket = std::move(bucket), requestId = std::move(requestId),
                path = std::move(path), requestOffset, requestSize,
