@@ -538,10 +538,11 @@ S3Logic::completeMultipartUpload(const std::string requestId,
             auto publishStatus =
                 communicate(SetXAttr{uuid, ONEDATA_S3_XATTR_CONTENT_TYPE,
                                 contentType.value().value(), false, false})
-                    .thenValue([this, uuid, parentUuid, name](auto && /*unused*/) {
-                        return communicate<FileRenamed>(
-                            Rename{uuid, parentUuid, name});
-                    })
+                    .thenValue(
+                        [this, uuid, parentUuid, name](auto && /*unused*/) {
+                            return communicate<FileRenamed>(
+                                Rename{uuid, parentUuid, name});
+                        })
                     .thenValue([this, mode](FileRenamed &&renamed) {
                         return communicate(ChangeMode{renamed.newUuid(), mode});
                     });
