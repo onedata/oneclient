@@ -9,6 +9,7 @@
 #include "s3Logic.h"
 
 #include "futureUtils.h"
+#include "messages/fuse/changeMode.h"
 #include "messages/fuse/createPath.h"
 #include "messages/fuse/deleteFile.h"
 #include "messages/fuse/fileChildren.h"
@@ -31,6 +32,7 @@ namespace one {
 namespace s3 {
 
 using one::client::fslogic::FuseFileHandle;
+using one::messages::fuse::ChangeMode;
 using one::messages::fuse::DeleteFile;
 using one::messages::fuse::FileAttr;
 using one::messages::fuse::FileRenamed;
@@ -486,15 +488,13 @@ folly::Future<size_t> S3Logic::uploadObject(const std::string &requestId,
         .thenValue([this, requestId](auto &&args) {
             POP_FUTURES_2(args, bucketAttr, tmpDirAttr);
 
-            auto filePerms = m_options->getOneS3FileMode();
-
             folly::fbstring parentUuid = tmpDirAttr.value().uuid();
 
             const auto tmpFileName =
                 getCompleteUploadTemporaryFileName(requestId);
 
             auto attr = create(requestId, parentUuid, tmpFileName,
-                S_IFREG | filePerms, O_WRONLY);
+                S_IFREG | S_IRUSR | S_IWUSR, O_WRONLY);
 
             PUSH_FUTURES_2(bucketAttr, attr);
         })
@@ -574,9 +574,16 @@ folly::Future<size_t> S3Logic::uploadObject(const std::string &requestId,
 
             PUSH_FUTURES_2(written, renamedStatus);
         })
-        .thenValue([](auto &&args) {
+        .thenValue([this](auto &&args) {
             POP_FUTURES_2(args, written, renamedStatus);
-            return written.value();
+
+            const auto &uuid = renamedStatus.value().newUuid();
+            const auto mode =
+                static_cast<mode_t>(m_options->getOneS3FileMode());
+
+            return communicate(ChangeMode{uuid, mode})
+                .thenValue([size = written.value()](
+                               auto && /*unused*/) { return size; });
         });
 }
 
