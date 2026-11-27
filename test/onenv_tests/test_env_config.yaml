@@ -8,7 +8,13 @@ sourcesRoot: ".."
 # Determines if onedata components should be started from pre-compiled sources
 # or pre-installed packages inside dockers. When enabled, sources are expected
 # to be found in CWD (from where the 'up' script was run) or one dir above.
-sources: false
+sources:
+  oneprovider-1:
+    node-1:
+      - op-worker
+  oneprovider-2:
+    node-1:
+      - op-worker
 
 # Onezone image to use. Note that if 'sources' option is enabled, it must
 # be based off onedata/worker image (it contains all the machinery to run the
