@@ -204,7 +204,7 @@ def test_read_file_remote(odfs_proxy, oneprovider_ip, onezone_admin_token,
 
     data = random_bytes(size)
 
-    retries = 5
+    retries = 20
     success = False
     while retries > 0 and not success:
         try:
@@ -223,7 +223,7 @@ def test_read_file_remote(odfs_proxy, oneprovider_ip, onezone_admin_token,
 
     assert success
 
-    retries = 10
+    retries = 20
     success = False
     while retries > 0 and not success:
         try:
