@@ -721,9 +721,6 @@ def test_token_with_path_caveat_to_directory(s3_client, onezone_ip, bucket,
     space_id = get_space_id(onezone_ip, onezone_admin_token, bucket)
     data_path = f'/{space_id}/dir1/dir2'
 
-    # TODO: Remove when __ones3__ is handled in Oneprovider
-    ones3_tmp_path = f'/{space_id}/.__onedata__tmp/__ones3__'
-
     body = b'TEST'
 
     s3_client.put_object(Bucket=bucket, Key='dir1/dir2/init.dat', Body=body,
@@ -738,7 +735,7 @@ def test_token_with_path_caveat_to_directory(s3_client, onezone_ip, bucket,
     # Create path caveat access token - only operations on '/{bucket}/dir1/dir2'
     # should be allowed
     token = get_user_token_with_path_caveat(onezone_ip, 'admin', 'password',
-                                            [data_path, ones3_tmp_path])
+                                            [data_path])
 
     restricted_client = create_s3client(s3_endpoint, token, secret_access_key)
 
@@ -772,7 +769,7 @@ def test_token_with_path_caveat_to_directory(s3_client, onezone_ip, bucket,
     assert res['ContentLength'] == len(body)
     assert res['Body'].read() == body
 
-    with pytest.raises(s3_client_admin.exceptions.ClientError) as excinfo:
+    with pytest.raises(restricted_client.exceptions.ClientError) as excinfo:
         restricted_client.put_object(Bucket=bucket, Key='dir3/test.txt',
                                   Body=body, ContentType='text/plain')
     assert excinfo.value.response['Error']['Code'] == 'AccessDenied'
@@ -786,22 +783,19 @@ def test_token_with_path_caveat_to_directory(s3_client, onezone_ip, bucket,
     assert res['CommonPrefixes'] == [{'Prefix': 'dir1/'}]
 
     for key in ['init.dat', 'dir3/init.dat']:
-        with pytest.raises(s3_client_admin.exceptions.ClientError) as excinfo:
+        with pytest.raises(restricted_client.exceptions.ClientError) as excinfo:
             restricted_client.get_object(Bucket=bucket, Key=key)
         # Objects outside the caveat are hidden from the restricted client.
         assert excinfo.value.response['Error']['Code'] == '404'
         assert excinfo.value.response['ResponseMetadata']['HTTPStatusCode'] == 404
 
 
-def test_token_with_path_caveat_to_file(s3_client, onezone_ip, bucket,
+def test_token_with_path_caveat_to_file_for_readonly_access(s3_client, onezone_ip, bucket,
                                         s3_server, secret_access_key,
                                         onezone_admin_token, s3_endpoint):
     space_id = get_space_id(onezone_ip, onezone_admin_token, bucket)
     key = 'dir1/dir2/test.txt'
     data_path = f'/{space_id}/{key}'
-
-    # TODO: Remove when __ones3__ is handled in Oneprovider
-    ones3_tmp_path = f'/{space_id}/.__onedata__tmp/__ones3__'
 
     body = b'TEST'
     inaccessible_keys = ['dir1/dir2/init.dat', 'dir1/dir2/test.txt.other',
@@ -812,9 +806,8 @@ def test_token_with_path_caveat_to_file(s3_client, onezone_ip, bucket,
                              ContentType='text/plain')
 
     # Allow only the selected file and the staging path required for uploads.
-    token = get_user_token_with_path_caveat(
-        onezone_ip, 'admin', 'password',
-        [data_path, ones3_tmp_path])
+    token = get_user_token_with_path_caveat(onezone_ip, 'admin', 'password',
+                                            [data_path])
     restricted_client = create_s3client(s3_endpoint, token, secret_access_key)
 
     res = restricted_client.get_object(Bucket=bucket, Key=key)
@@ -854,9 +847,10 @@ def test_token_with_path_caveat_to_file(s3_client, onezone_ip, bucket,
         res = s3_client.get_object(Bucket=bucket, Key=object_key)
         assert res['Body'].read() == body
 
-    restricted_client.put_object(Bucket=bucket, Key=key, Body=updated_body,
-                                 ContentType='text/plain')
-    for client in [restricted_client, s3_client]:
-        res = client.get_object(Bucket=bucket, Key=key)
-        assert res['ContentLength'] == len(updated_body)
-        assert res['Body'].read() == updated_body
+    # Put operation with path caveat pointing to a file is not allowed
+    with pytest.raises(restricted_client.exceptions.ClientError) as excinfo:
+        restricted_client.put_object(Bucket=bucket, Key=key, Body=updated_body,
+                                     ContentType='text/plain')
+        assert excinfo.value.response['Error']['Code'] == '404'
+        assert excinfo.value.response['ResponseMetadata']['HTTPStatusCode'] == 404
+
