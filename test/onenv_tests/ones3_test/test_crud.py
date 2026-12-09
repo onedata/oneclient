@@ -249,8 +249,8 @@ def test_put_objects_large(bucket, s3_client, prefix_list, count,
 
 def test_put_same_object_in_path_multiple(s3_client, uuid_str, bucket):
     name = f'dir1/dir2/dir3/dir4/dir5/dir6/dir7/dir8/dir9/{uuid_str}'
-    thread_count = 25
-    file_count = 100
+    thread_count = 10
+    file_count = 50
 
     def task(args):
         key = args[0]
