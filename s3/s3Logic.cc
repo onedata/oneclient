@@ -98,6 +98,8 @@ S3Logic::S3Logic(std::string oneproviderId,
     , m_minPrefetchBlockSize{options->getMinimumBlockPrefetchSize()}
     , m_executor{std::move(executor)}
 {
+    LOG_FCALL();
+
     m_context = std::make_shared<OneS3Context>();
     m_context->setScheduler(
         std::make_shared<Scheduler>(m_options->getSchedulerThreadCount()));
@@ -112,6 +114,8 @@ S3Logic::S3Logic(std::string oneproviderId,
 
 folly::Future<std::shared_ptr<S3Logic>> S3Logic::connect()
 {
+    LOG_FCALL();
+
     using messages::handshake::ClientType;
     using one::client::cache::HelpersCache;
 
@@ -166,6 +170,8 @@ folly::Future<std::shared_ptr<S3Logic>> S3Logic::connect()
 
 folly::Future<folly::Unit> S3Logic::stop()
 {
+    LOG_FCALL();
+
     const std::chrono::seconds timeout{10};
 
     return m_context->communicator()
@@ -185,6 +191,8 @@ S3RequestContext &S3Logic::getRequestContext(const std::string &requestId)
 folly::Future<FileLocation> S3Logic::ensureFileLocationForRange(
     const FileAttr &attr, const std::size_t offset, const std::size_t size)
 {
+    LOG_FCALL() << LOG_FARG(offset) << LOG_FARG(size);
+
     return communicate<FileLocation>(GetFileLocation{attr.uuid().toStdString()})
         .via(m_executor.get())
         .thenTry([this, attr, offset, size](
@@ -246,12 +254,16 @@ folly::Future<FileLocation> S3Logic::ensureFileLocationForRange(
 
 folly::Future<Uuid> S3Logic::resolveGuid(const folly::fbstring &path)
 {
+    LOG_FCALL() << LOG_FARG(path);
+
     return communicate<Uuid>(ResolveGuid{path.toStdString()});
 }
 
 folly::Future<FileAttr> S3Logic::getFileAttr(
     const folly::fbstring &spaceId, const folly::fbstring &path)
 {
+    LOG_FCALL() << LOG_FARG(spaceId) << LOG_FARG(path);
+
     std::vector<std::string> pathVector;
     folly::split("/", path, pathVector, true);
 
@@ -263,6 +275,8 @@ folly::Future<FileAttr> S3Logic::getFileAttr(
 folly::Future<FileAttr> S3Logic::getBucketAttr(
     const folly::fbstring &bucket, const std::string &requestId)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(requestId);
+
     if (bucket.find("spaceid-") == 0) {
         auto spaceId = bucket.substr(8);
         auto spaceUuid = one::client::util::uuid::spaceIdToSpaceUUID(spaceId);
@@ -300,6 +314,8 @@ folly::Future<FileAttr> S3Logic::getBucketAttr(
 folly::Future<FileAttr> S3Logic::getBucketTmpDirAttr(
     const folly::fbstring &bucket, const std::string &requestId)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(requestId);
+
     if (m_bucketTmpDirCache.find(bucket) != m_bucketTmpDirCache.end())
         return folly::makeFuture(m_bucketTmpDirCache.at(bucket));
 
@@ -320,6 +336,8 @@ folly::Future<FileAttr> S3Logic::getBucketTmpDirAttr(
 folly::Future<FileAttr> S3Logic::getFileAttr(
     const folly::fbstring &parentId, std::vector<std::string> path)
 {
+    LOG_FCALL() << LOG_FARG(parentId);
+
     assert(!path.empty());
 
     if (path.size() == 1) {
@@ -491,6 +509,8 @@ folly::Future<FileAttr> S3Logic::create(std::string requestId,
 folly::Future<folly::Unit> S3Logic::releaseFileHandle(
     const folly::fbstring &uuid, std::shared_ptr<FuseFileHandle> fileHandle)
 {
+    LOG_FCALL() << LOG_FARG(uuid);
+
     folly::fbvector<folly::Future<folly::Unit>> releaseFutures;
     for (auto &helperHandle : fileHandle->helperHandles())
         releaseFutures.emplace_back(helperHandle->release());
@@ -507,6 +527,8 @@ folly::Future<folly::Unit> S3Logic::releaseFileHandle(
 folly::Future<FileAttr> S3Logic::getFileAttrByPath(
     const folly::fbstring &bucketId, const folly::fbstring &path)
 {
+    LOG_FCALL() << LOG_FARG(bucketId) << LOG_FARG(path);
+
     return communicate<FileAttr>(
         GetFileAttrByPath{bucketId.toStdString(), path.toStdString(), {}});
 }
@@ -514,6 +536,8 @@ folly::Future<FileAttr> S3Logic::getFileAttrByPath(
 folly::Future<FileAttr> S3Logic::getFileParentAttrByPath(
     const FileAttr &bucketAttr, const folly::fbstring &path)
 {
+    LOG_FCALL() << LOG_FARG(path);
+
     auto parentAttr = bucketAttr;
     std::vector<std::string> pathTokens;
     folly::split("/", path, pathTokens, false);
@@ -530,6 +554,8 @@ folly::Future<FileAttr> S3Logic::getFileParentAttrByPath(
 Aws::S3::Model::ListBucketsResult S3Logic::toListBucketsResult(
     std::vector<rest::onezone::model::UserSpaceDetails> &&spaces)
 {
+    LOG_FCALL() << LOG_FARG(spaces.size());
+
     Aws::Vector<Aws::S3::Model::Bucket> buckets;
 
     for (const auto &space : spaces) {
@@ -555,6 +581,8 @@ Aws::S3::Model::CreateMultipartUploadResult
 S3Logic::toCreateMultipartUploadResult(MultipartUpload &&msg,
     const folly::fbstring &bucket, const folly::fbstring &path)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(path);
+
     Aws::S3::Model::CreateMultipartUploadResult result;
     result.SetKey(path.toStdString());
     result.SetUploadId(msg.id());

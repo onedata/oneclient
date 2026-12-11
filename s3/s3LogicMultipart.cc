@@ -10,6 +10,7 @@
 
 #include "futureUtils.h"
 #include "messages/fuse/abortMultipartUpload.h"
+#include "messages/fuse/changeMode.h"
 #include "messages/fuse/completeMultipartUpload.h"
 #include "messages/fuse/createMultipartUpload.h"
 #include "messages/fuse/createPath.h"
@@ -40,6 +41,7 @@ namespace s3 {
 
 using one::client::fslogic::FuseFileHandle;
 using one::messages::fuse::AbortMultipartUpload;
+using one::messages::fuse::ChangeMode;
 using one::messages::fuse::CompleteMultipartUpload;
 using one::messages::fuse::CreateMultipartUpload;
 using one::messages::fuse::CreatePath;
@@ -66,6 +68,9 @@ S3Logic::createMultipartUpload(const folly::fbstring &bucket,
     const folly::fbstring &path, const folly::fbstring &requestId,
     const folly::fbstring &contentType)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(path) << LOG_FARG(requestId)
+                << LOG_FARG(contentType);
+
     folly::Optional<folly::fbstring> indexToken;
 
     assert(!bucket.empty());
@@ -133,6 +138,9 @@ folly::Future<Aws::S3::Model::AbortMultipartUploadResult>
 S3Logic::abortMultipartUpload(const folly::fbstring &bucket,
     const folly::fbstring &uploadId, const std::string &requestId)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(uploadId)
+                << LOG_FARG(requestId);
+
     folly::Optional<folly::fbstring> indexToken;
 
     assert(!bucket.empty());
@@ -199,6 +207,9 @@ folly::Future<Aws::S3::Model::UploadPartResult> S3Logic::uploadMultipartPart(
     const size_t partNumber, const size_t partSize,
     const folly::fbstring &partMD5, std::shared_ptr<folly::IOBuf> buf)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(uploadId) << LOG_FARG(requestId)
+                << LOG_FARG(path) << LOG_FARG(partNumber) << LOG_FARG(partSize);
+
     return getBucketAttr(bucket, requestId)
         //
         // Get path to the temporary upload directory and file name
@@ -206,8 +217,6 @@ folly::Future<Aws::S3::Model::UploadPartResult> S3Logic::uploadMultipartPart(
         .via(m_executor.get())
         .thenValue([this, requestId, partSize, path, uploadId](
                        FileAttr &&bucketAttr) {
-            auto filePerms = m_options->getOneS3FileMode();
-
             const auto tmpDirId =
                 one::client::util::uuid::uuidToTmpDirId(bucketAttr.uuid());
 
@@ -216,19 +225,19 @@ folly::Future<Aws::S3::Model::UploadPartResult> S3Logic::uploadMultipartPart(
                     .toStdString(),
                 partSize);
 
-            auto attr = getFileAttr(bucketAttr.uuid(), tmpPath)
-                            .thenError(folly::tag_t<std::system_error>{},
-                                [this, tmpPath, parentUuid = tmpDirId,
-                                    requestId, path, filePerms](auto && /*e*/) {
-                                    return create(requestId, parentUuid,
-                                        tmpPath, S_IFREG | filePerms, O_WRONLY);
-                                })
-                            .thenError(folly::tag_t<std::system_error>{},
-                                [this, tmpPath, parentUuid = tmpDirId,
-                                    requestId, path](auto && /*e*/) {
-                                    // sic
-                                    return getFileAttr(parentUuid, tmpPath);
-                                });
+            auto attr =
+                getFileAttr(bucketAttr.uuid(), tmpPath)
+                    .thenError(folly::tag_t<std::system_error>{},
+                        [this, tmpPath, parentUuid = tmpDirId, requestId](
+                            auto && /*e*/) {
+                            return create(requestId, parentUuid, tmpPath,
+                                S_IFREG | S_IRUSR | S_IWUSR, O_WRONLY);
+                        })
+                    .thenError(folly::tag_t<std::system_error>{},
+                        [this, tmpPath, parentUuid = tmpDirId](auto && /*e*/) {
+                            // sic
+                            return getFileAttr(parentUuid, tmpPath);
+                        });
 
             PUSH_FUTURES_3(bucketAttr, attr, tmpPath);
         })
@@ -302,6 +311,9 @@ S3Logic::completeMultipartUpload(const std::string requestId,
     const folly::fbstring &bucket, const folly::fbstring &path,
     const folly::fbstring &uploadId)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(uploadId) << LOG_FARG(requestId)
+                << LOG_FARG(path);
+
     assert(!bucket.empty());
     assert(!path.empty());
     assert(!uploadId.empty());
@@ -478,83 +490,90 @@ S3Logic::completeMultipartUpload(const std::string requestId,
                 : close(lastPartAttr.value().uuid(),
                       fmt::format("{}-{}", requestId, lastPartNumber.value()));
 
-            PUSH_FUTURES_9(bucketAttr, firstPartAttr, lastPartAttr, written,
+            PUSH_FUTURES_7(firstPartAttr, lastPartAttr, written,
                 temporaryDirAttr, targetParentAttr, closeStatus,
-                tmpTargetFileHandle, multipartETagMd5);
+                multipartETagMd5);
         })
         //
+        // Close the assembled file and retrieve its content type
         //
-        // Rename the temporary complete file to target file
-        //
-        .thenValue([this, uploadId, path, requestId](auto &&args) {
-            POP_FUTURES_9(args, bucketAttr, firstPartAttr, lastPartAttr,
-                written, temporaryDirAttr, targetParentAttr, closeStatus,
-                tmpTargetFileHandle, multipartETagMd5);
-
-            LOG_FCALL();
-
-            const auto &firstPartUuid =
-                firstPartAttr.value().uuid().toStdString();
-            const auto &newParentUuid =
-                targetParentAttr.value().uuid().toStdString();
-            const auto &newName = getFileNameFromPath(path).toStdString();
-
-            auto contentType =
-                one::client::util::mime::mimeFromPath(path.toStdString());
+        .thenValue([this, requestId](auto &&args) {
+            POP_FUTURES_7(args, firstPartAttr, lastPartAttr, written,
+                temporaryDirAttr, targetParentAttr, closeStatus,
+                multipartETagMd5);
 
             const bool isLastPartSizeEqualFirst =
                 firstPartAttr.value().uuid() == lastPartAttr.value().uuid();
 
-            auto fileRenamedStatus = communicate<FileRenamed>(
-                Rename{firstPartUuid, newParentUuid, newName});
-            auto setXattrStatus = communicate<FuseResponse>(
-                SetXAttr{firstPartUuid, ONEDATA_S3_XATTR_CONTENT_TYPE,
-                    fmt::format("\"{}\"", contentType), false, false});
             auto closeFirstPartStatus = isLastPartSizeEqualFirst
                 ? folly::makeFuture()
                 : close(firstPartAttr.value().uuid(),
                       fmt::format("{}-{}", requestId, 1));
+            auto contentType =
+                communicate<XAttr>(GetXAttr{temporaryDirAttr.value().uuid(),
+                    ONEDATA_S3_XATTR_CONTENT_TYPE});
 
-            PUSH_FUTURES_8(bucketAttr, firstPartAttr, lastPartAttr,
-                temporaryDirAttr, fileRenamedStatus, setXattrStatus,
-                multipartETagMd5, closeFirstPartStatus);
+            PUSH_FUTURES_7(firstPartAttr, temporaryDirAttr, targetParentAttr,
+                multipartETagMd5, contentType, closeFirstPartStatus, written);
+        })
+        //
+        // Set the content type, rename the assembled file, then set its mode
+        //
+        .thenValue([this, path](auto &&args) {
+            POP_FUTURES_7(args, firstPartAttr, temporaryDirAttr,
+                targetParentAttr, multipartETagMd5, contentType,
+                closeFirstPartStatus, written);
+
+            written.throwUnlessValue();
+            closeFirstPartStatus.throwUnlessValue();
+
+            const auto &uuid = firstPartAttr.value().uuid().toStdString();
+            const auto &parentUuid =
+                targetParentAttr.value().uuid().toStdString();
+            const auto name = getFileNameFromPath(path).toStdString();
+            const auto mode =
+                static_cast<mode_t>(m_options->getOneS3FileMode());
+
+            auto publishStatus =
+                communicate(SetXAttr{uuid, ONEDATA_S3_XATTR_CONTENT_TYPE,
+                                contentType.value().value(), false, false})
+                    .thenValue(
+                        [this, uuid, parentUuid, name](auto && /*unused*/) {
+                            return communicate<FileRenamed>(
+                                Rename{uuid, parentUuid, name});
+                        })
+                    .thenValue([this, mode](FileRenamed &&renamed) {
+                        return communicate(ChangeMode{renamed.newUuid(), mode});
+                    });
+
+            PUSH_FUTURES_3(temporaryDirAttr, multipartETagMd5, publishStatus);
         })
         //
         // List the temporary upload files
         //
-        .thenValue([this, uploadId](auto &&args) {
-            POP_FUTURES_8(args, bucketAttr, firstPartAttr, lastPartAttr,
-                temporaryDirAttr, fileRenamedStatus, setXattrStatus,
-                multipartETagMd5, closeFirstPartStatus);
+        .thenValue([this](auto &&args) {
+            POP_FUTURES_3(
+                args, temporaryDirAttr, multipartETagMd5, publishStatus);
 
             LOG_FCALL();
+            publishStatus.throwUnlessValue();
 
             constexpr auto kMaxTemporaryUploadFileChildren = 10000;
 
             auto attrs = communicate<FileChildrenAttrs>(
                 GetFileChildrenAttrs{temporaryDirAttr.value().uuid(), 0,
                     kMaxTemporaryUploadFileChildren});
-            auto contentType =
-                communicate<XAttr>(GetXAttr{temporaryDirAttr.value().uuid(),
-                    ONEDATA_S3_XATTR_CONTENT_TYPE});
-
-            PUSH_FUTURES_7(bucketAttr, firstPartAttr, lastPartAttr,
-                temporaryDirAttr, attrs, contentType, multipartETagMd5);
+            PUSH_FUTURES_3(temporaryDirAttr, attrs, multipartETagMd5);
         })
         //
         // Remove the temporary upload files
         //
-        .thenValue([this, uploadId](auto &&args) {
-            POP_FUTURES_7(args, bucketAttr, firstPartAttr, lastPartAttr,
-                temporaryDirAttr, attrs, contentType, multipartETagMd5);
+        .thenValue([this](auto &&args) {
+            POP_FUTURES_3(args, temporaryDirAttr, attrs, multipartETagMd5);
 
             LOG_FCALL();
 
             std::vector<folly::Future<FuseResponse>> futs;
-
-            futs.emplace_back(communicate<FuseResponse>(SetXAttr{
-                firstPartAttr.value().uuid(), ONEDATA_S3_XATTR_CONTENT_TYPE,
-                contentType.value().value(), false, false}));
 
             for (const auto &attr : attrs.value().childrenAttrs()) {
                 futs.emplace_back(
@@ -563,41 +582,39 @@ S3Logic::completeMultipartUpload(const std::string requestId,
 
             auto futsStatus = folly::collectAll(std::move(futs));
 
-            PUSH_FUTURES_4(
-                futsStatus, temporaryDirAttr, multipartETagMd5, contentType);
+            PUSH_FUTURES_3(futsStatus, temporaryDirAttr, multipartETagMd5);
         })
         //
         // Delete the multipart upload temporary directory
         //
-        .thenValue([this, uploadId](auto &&args) {
-            POP_FUTURES_4(args, futsStatus, temporaryDirAttr, multipartETagMd5,
-                contentType);
+        .thenValue([this](auto &&args) {
+            POP_FUTURES_3(args, futsStatus, temporaryDirAttr, multipartETagMd5);
 
             LOG_FCALL();
 
             auto deleteStatus = communicate(
                 DeleteFile{temporaryDirAttr.value().uuid().toStdString()});
 
-            PUSH_FUTURES_3(multipartETagMd5, contentType, deleteStatus);
+            PUSH_FUTURES_2(multipartETagMd5, deleteStatus);
         })
         //
         // Complete the multipart upload
         //
         .thenValue([this, uploadId](auto &&args) {
-            POP_FUTURES_3(args, multipartETagMd5, contentType, deleteStatus);
+            POP_FUTURES_2(args, multipartETagMd5, deleteStatus);
 
             LOG_FCALL();
 
             auto completeStatus =
                 communicate(CompleteMultipartUpload{uploadId.toStdString()});
 
-            PUSH_FUTURES_3(multipartETagMd5, contentType, completeStatus);
+            PUSH_FUTURES_2(multipartETagMd5, completeStatus);
         })
         //
         // Generate S3 CompleteMultipartUploadResult response
         //
         .thenValue([path, bucket](auto &&args) {
-            POP_FUTURES_3(args, multipartETagMd5, contentType, deleteStatus);
+            POP_FUTURES_2(args, multipartETagMd5, completeStatus);
 
             LOG_FCALL();
 
@@ -615,6 +632,9 @@ S3Logic::listMultipartUploadParts(const folly::fbstring &uploadId,
     const folly::fbstring &bucket, const folly::fbstring &path, size_t maxParts,
     folly::Optional<size_t> partMarker)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(uploadId) << LOG_FARG(path)
+                << LOG_FARG(maxParts);
+
     if (!partMarker.has_value())
         partMarker = 0;
 
@@ -658,6 +678,8 @@ S3Logic::listMultipartUploads(const folly::fbstring &bucket, size_t maxUploads,
     const folly::Optional<folly::fbstring> &indexToken,
     const std::string &requestId)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(requestId);
+
     return getBucketAttr(bucket, requestId)
         .thenValue([this, bucket, maxUploads, indexToken](auto &&attr) {
             return communicate<MultipartUploads>(

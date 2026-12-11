@@ -9,6 +9,7 @@
 #include "s3Logic.h"
 
 #include "futureUtils.h"
+#include "messages/fuse/changeMode.h"
 #include "messages/fuse/createPath.h"
 #include "messages/fuse/deleteFile.h"
 #include "messages/fuse/fileCreated.h"
@@ -30,6 +31,7 @@ namespace one {
 namespace s3 {
 
 using one::client::fslogic::FuseFileHandle;
+using one::messages::fuse::ChangeMode;
 using one::messages::fuse::DeleteFile;
 using one::messages::fuse::FileAttr;
 using one::messages::fuse::FileRenamed;
@@ -320,6 +322,9 @@ std::function<std::size_t(char *, std::size_t)> S3Logic::getRangeStreamReader(
     std::function<void(size_t)> completionCallback,
     std::function<void(const error::S3Exception &)> errorCallback)
 {
+    LOG_FCALL() << LOG_FARG(bucket) << LOG_FARG(requestId) << LOG_FARG(path)
+                << LOG_FARG(spaceId) << LOG_FARG(requestOffset);
+
     return [this, attr, spaceId = std::move(spaceId),
                bucket = std::move(bucket), requestId = std::move(requestId),
                path = std::move(path), requestOffset, requestSize,
@@ -482,15 +487,13 @@ folly::Future<size_t> S3Logic::uploadObject(const std::string &requestId,
         .thenValue([this, requestId](auto &&args) {
             POP_FUTURES_2(args, bucketAttr, tmpDirAttr);
 
-            auto filePerms = m_options->getOneS3FileMode();
-
             folly::fbstring parentUuid = tmpDirAttr.value().uuid();
 
             const auto tmpFileName =
                 getCompleteUploadTemporaryFileName(requestId);
 
             auto attr = create(requestId, parentUuid, tmpFileName,
-                S_IFREG | filePerms, O_WRONLY);
+                S_IFREG | S_IRUSR | S_IWUSR, O_WRONLY);
 
             PUSH_FUTURES_2(bucketAttr, attr);
         })
@@ -570,9 +573,16 @@ folly::Future<size_t> S3Logic::uploadObject(const std::string &requestId,
 
             PUSH_FUTURES_2(written, renamedStatus);
         })
-        .thenValue([](auto &&args) {
+        .thenValue([this](auto &&args) {
             POP_FUTURES_2(args, written, renamedStatus);
-            return written.value();
+
+            const auto &uuid = renamedStatus.value().newUuid();
+            const auto mode =
+                static_cast<mode_t>(m_options->getOneS3FileMode());
+
+            return communicate(ChangeMode{uuid, mode})
+                .thenValue([size = written.value()](
+                               auto && /*unused*/) { return size; });
         });
 }
 

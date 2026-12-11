@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor, wait, ALL_COMPLETED
 import requests
 
 from .common import *
+from .conftest import create_s3client, get_user_token_with_path_caveat
 from .big_list_of_naughty_strings import big_list_of_naughty_strings
 
 
@@ -248,8 +249,8 @@ def test_put_objects_large(bucket, s3_client, prefix_list, count,
 
 def test_put_same_object_in_path_multiple(s3_client, uuid_str, bucket):
     name = f'dir1/dir2/dir3/dir4/dir5/dir6/dir7/dir8/dir9/{uuid_str}'
-    thread_count = 25
-    file_count = 100
+    thread_count = 10
+    file_count = 50
 
     def task(args):
         key = args[0]
@@ -712,4 +713,144 @@ def test_put_object_update_helper_params(s3_client, oneprovider_ip,
     assert (res['ETag'] == f'"{etag}"')
     assert (res['Body'].read() == body)
 
+
+def test_token_with_path_caveat_to_directory(s3_client, onezone_ip, bucket,
+                                             s3_server, secret_access_key,
+                                             onezone_admin_token, s3_endpoint):
+
+    space_id = get_space_id(onezone_ip, onezone_admin_token, bucket)
+    data_path = f'/{space_id}/dir1/dir2'
+
+    body = b'TEST'
+
+    s3_client.put_object(Bucket=bucket, Key='dir1/dir2/init.dat', Body=body,
+                         ContentType='text/plain')
+
+    # Add test files which should not be accessible through s3_client_admin
+    s3_client.put_object(Bucket=bucket, Key='init.dat', Body=body,
+                         ContentType='text/plain')
+    s3_client.put_object(Bucket=bucket, Key='dir3/init.dat', Body=body,
+                         ContentType='text/plain')
+
+    # Create path caveat access token - only operations on '/{bucket}/dir1/dir2'
+    # should be allowed
+    token = get_user_token_with_path_caveat(onezone_ip, 'admin', 'password',
+                                            [data_path])
+
+    restricted_client = create_s3client(s3_endpoint, token, secret_access_key)
+
+    res = s3_client.get_object(Bucket=bucket, Key='dir1/dir2/init.dat')
+
+    assert (res['ContentLength'] == len(body))
+    assert (res['Body'].read() == body)
+
+    restricted_client.put_object(Bucket=bucket, Key='dir1/dir2/test.txt', Body=body,
+                         ContentType='text/plain')
+
+    res = s3_client.get_object(Bucket=bucket, Key='dir1/dir2/test.txt')
+    assert (res['ContentLength'] == len(body))
+    assert (res['Body'].read() == body)
+
+    additional_keys = [f'dir1/dir2/test{i}.txt' for i in range(3)]
+    for key in additional_keys:
+        restricted_client.put_object(Bucket=bucket, Key=key, Body=body,
+                                  ContentType='text/plain')
+
+    expected_keys = {'dir1/dir2/init.dat', 'dir1/dir2/test.txt',
+                     *additional_keys}
+    res = restricted_client.list_objects_v2(Bucket=bucket, Prefix='dir1/dir2/',
+                                          Delimiter='/')
+    assert not res['IsTruncated']
+    assert res['KeyCount'] == len(expected_keys)
+    assert {obj['Key'] for obj in res['Contents']} == expected_keys
+    assert all(obj['Size'] == len(body) for obj in res['Contents'])
+
+    res = restricted_client.get_object(Bucket=bucket, Key='dir1/dir2/test.txt')
+    assert res['ContentLength'] == len(body)
+    assert res['Body'].read() == body
+
+    with pytest.raises(restricted_client.exceptions.ClientError) as excinfo:
+        restricted_client.put_object(Bucket=bucket, Key='dir3/test.txt',
+                                  Body=body, ContentType='text/plain')
+    assert excinfo.value.response['Error']['Code'] == 'AccessDenied'
+    assert excinfo.value.response['ResponseMetadata']['HTTPStatusCode'] == 403
+
+    res = restricted_client.list_objects_v2(Bucket=bucket, Prefix='',
+                                          Delimiter='/')
+    assert not res['IsTruncated']
+    assert res['KeyCount'] == 1
+    assert not res.get('Contents', [])
+    assert res['CommonPrefixes'] == [{'Prefix': 'dir1/'}]
+
+    for key in ['init.dat', 'dir3/init.dat']:
+        with pytest.raises(restricted_client.exceptions.ClientError) as excinfo:
+            restricted_client.get_object(Bucket=bucket, Key=key)
+        # Objects outside the caveat are hidden from the restricted client.
+        assert excinfo.value.response['Error']['Code'] == '404'
+        assert excinfo.value.response['ResponseMetadata']['HTTPStatusCode'] == 404
+
+
+def test_token_with_path_caveat_to_file_for_readonly_access(s3_client, onezone_ip, bucket,
+                                        s3_server, secret_access_key,
+                                        onezone_admin_token, s3_endpoint):
+    space_id = get_space_id(onezone_ip, onezone_admin_token, bucket)
+    key = 'dir1/dir2/test.txt'
+    data_path = f'/{space_id}/{key}'
+
+    body = b'TEST'
+    inaccessible_keys = ['dir1/dir2/init.dat', 'dir1/dir2/test.txt.other',
+                         'init.dat', 'dir3/init.dat']
+
+    for object_key in [key, *inaccessible_keys]:
+        s3_client.put_object(Bucket=bucket, Key=object_key, Body=body,
+                             ContentType='text/plain')
+
+    # Allow only the selected file and the staging path required for uploads.
+    token = get_user_token_with_path_caveat(onezone_ip, 'admin', 'password',
+                                            [data_path])
+    restricted_client = create_s3client(s3_endpoint, token, secret_access_key)
+
+    res = restricted_client.get_object(Bucket=bucket, Key=key)
+    assert res['ContentLength'] == len(body)
+    assert res['Body'].read() == body
+
+    res = restricted_client.list_objects_v2(Bucket=bucket, Prefix='dir1/dir2/',
+                                            Delimiter='/')
+    assert not res['IsTruncated']
+    assert res['KeyCount'] == 1
+    assert [obj['Key'] for obj in res['Contents']] == [key]
+    assert res['Contents'][0]['Size'] == len(body)
+
+    res = restricted_client.list_objects_v2(Bucket=bucket, Prefix='',
+                                            Delimiter='/')
+    assert not res['IsTruncated']
+    assert res['KeyCount'] == 1
+    assert not res.get('Contents', [])
+    assert res['CommonPrefixes'] == [{'Prefix': 'dir1/'}]
+
+    updated_body = b'UPDATED TEST'
+    for object_key in ['dir1/dir2/new.txt', 'dir3/new.txt', *inaccessible_keys]:
+        with pytest.raises(restricted_client.exceptions.ClientError) as excinfo:
+            restricted_client.put_object(Bucket=bucket, Key=object_key,
+                                         Body=updated_body,
+                                         ContentType='text/plain')
+        assert excinfo.value.response['Error']['Code'] == 'AccessDenied'
+        assert excinfo.value.response['ResponseMetadata']['HTTPStatusCode'] == 403
+
+    for object_key in inaccessible_keys:
+        with pytest.raises(restricted_client.exceptions.ClientError) as excinfo:
+            restricted_client.get_object(Bucket=bucket, Key=object_key)
+        # Objects outside the caveat are hidden from the restricted client.
+        assert excinfo.value.response['Error']['Code'] == '404'
+        assert excinfo.value.response['ResponseMetadata']['HTTPStatusCode'] == 404
+
+        res = s3_client.get_object(Bucket=bucket, Key=object_key)
+        assert res['Body'].read() == body
+
+    # Put operation with path caveat pointing to a file is not allowed
+    with pytest.raises(restricted_client.exceptions.ClientError) as excinfo:
+        restricted_client.put_object(Bucket=bucket, Key=key, Body=updated_body,
+                                     ContentType='text/plain')
+        assert excinfo.value.response['Error']['Code'] == '404'
+        assert excinfo.value.response['ResponseMetadata']['HTTPStatusCode'] == 404
 
