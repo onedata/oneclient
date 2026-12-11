@@ -9,7 +9,6 @@
 #include "s3Logic.h"
 
 #include "futureUtils.h"
-#include "messages/fuse/fileChildren.h"
 #include "messages/fuse/fileCreated.h"
 #include "messages/fuse/fileList.h"
 #include "messages/fuse/getFileChildrenAttrs.h"
