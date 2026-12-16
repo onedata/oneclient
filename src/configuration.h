@@ -1,7 +1,7 @@
 /**
  * @file configuration.h
  * @author Bartek Kryza
- * @copyright (C) 2019 ACK CYFRONET AGH
+ * @copyright (C) 2019 Onedata (onedata.org)
  * @copyright This software is released under the MIT license cited in
  * 'LICENSE.txt'
  */
@@ -37,9 +37,8 @@ std::shared_ptr<typename ContextT::CommunicatorT> handshake(
         return msg.status();
     };
 
-    auto testCommunicatorTuple = authManager->createCommunicator(1, 1,
-        sessionId, ONECLIENT_VERSION, ONECLIENT_COMPATIBLE_ONEPROVIDER_VERSIONS,
-        clientType, handshakeHandler);
+    auto testCommunicatorTuple = authManager->createCommunicator(
+        1, 1, sessionId, ONECLIENT_VERSION, clientType, handshakeHandler);
     auto testCommunicator =
         std::get<std::shared_ptr<typename ContextT::CommunicatorT>>(
             testCommunicatorTuple);
@@ -134,8 +133,7 @@ std::shared_ptr<typename ContextT::CommunicatorT> getCommunicator(
     auto communicatorTuple = authManager->createCommunicator(
         context->options()->getCommunicatorConnectionPoolSize(),
         context->options()->getCommunicatorThreadCount(), sessionId,
-        ONECLIENT_VERSION, ONECLIENT_COMPATIBLE_ONEPROVIDER_VERSIONS,
-        clientType, handshakeHandler);
+        ONECLIENT_VERSION, clientType, handshakeHandler);
 
     auto communicator =
         std::get<std::shared_ptr<typename ContextT::CommunicatorT>>(
